@@ -1,6 +1,10 @@
 # Runs the full pipeline and publishes the result to the public demo repository.
 #
-# Triggers are schedule and workflow_dispatch only. Never add pull_request or
+# The primary trigger is an external scheduler calling workflow_dispatch at
+# 8:30 New York time. The schedule below is a late-morning New York fallback;
+# the gate skips it when today's snapshot already exists.
+#
+# Triggers are workflow_dispatch and schedule only. Never add pull_request or
 # pull_request_target: secrets would then be reachable from a fork's PR.
 #
 # A failure anywhere stops the job before the push step, so the demo keeps the
@@ -9,13 +13,17 @@
 name: Daily pipeline
 
 on:
-  schedule:
-    # GitHub cron runs in UTC and has no daylight-saving awareness, so 8:30 New
-    # York time needs two entries. The gate job below lets only the one that
-    # matches the current offset through.
-    - cron: "30 12 * * 1-5"  # 8:30 ET while daylight time is in effect (UTC-4)
-    - cron: "30 13 * * 1-5"  # 8:30 ET while standard time is in effect (UTC-5)
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Run even if today's snapshot exists or the market is closed"
+        type: boolean
+        default: false
+  schedule:
+    # Fallback only. The primary trigger is an external scheduler calling
+    # workflow_dispatch at 8:30 New York time. This fires late morning New
+    # York time; the gate skips it if today's snapshot already exists.
+    - cron: "47 15 * * 1-5"
 
 permissions:
   contents: read
@@ -30,23 +38,54 @@ jobs:
     outputs:
       run: ${{ steps.check.outputs.run }}
     steps:
-      - name: Let through only the cron that matches 8:30 New York time
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the holiday calendar
+        run: pip install --quiet "holidays>=0.50"
+      - name: Decide whether to run today
         id: check
         env:
-          SCHEDULE: ${{ github.event.schedule }}
+          FORCE: ${{ inputs.force }}
         run: |
-          if [ -z "$SCHEDULE" ]; then
-            echo "Manual run"; echo "run=true" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          offset=$(TZ=America/New_York date +%z)
-          if { [ "$offset" = "-0400" ] && [ "$SCHEDULE" = "30 12 * * 1-5" ]; } || \
-             { [ "$offset" = "-0500" ] && [ "$SCHEDULE" = "30 13 * * 1-5" ]; }; then
-            echo "Cron $SCHEDULE matches New York offset $offset"
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Cron $SCHEDULE is for the other half of the year (offset $offset); skipping"
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
+          python - <<'EOF'
+          import datetime as dt, json, os, urllib.request
+          from zoneinfo import ZoneInfo
+          import holidays
+
+          NY = ZoneInfo("America/New_York")
+          now = dt.datetime.now(NY)
+          out = open(os.environ["GITHUB_OUTPUT"], "a")
+
+          def decide(run: bool, why: str) -> None:
+              print(why)
+              out.write(f"run={'true' if run else 'false'}\n")
+              out.close()
+              raise SystemExit(0)
+
+          if os.environ.get("FORCE") == "true":
+              decide(True, "Forced manual run")
+          if now.weekday() >= 5:
+              decide(False, f"{now.date()} is a weekend in New York; skipping")
+          if now.date() in holidays.financial_holidays("NYSE", years=now.year):
+              decide(False, f"{now.date()} is an NYSE holiday; skipping")
+
+          url = ("https://raw.githubusercontent.com/trippleway/"
+                 "stock-dashboard-demo/main/data/latest/manifest.json")
+          try:
+              with urllib.request.urlopen(url, timeout=20) as r:
+                  manifest = json.load(r)
+          except Exception as exc:
+              decide(True, f"Could not read the demo manifest ({exc}); running")
+
+          generated = manifest.get("generated_at")
+          if generated:
+              g = dt.datetime.fromisoformat(generated.replace("Z", "+00:00"))
+              if g.astimezone(NY).date() == now.date():
+                  decide(False, f"Snapshot already generated today ({generated}); skipping")
+          decide(True, "No snapshot generated today yet; running")
+          EOF
 
   run:
     needs: gate
@@ -142,7 +181,8 @@ jobs:
       - name: Validate the snapshot before publishing
         run: |
           python - <<'PY'
-          import json, sys
+          import json, re, sys
+          from datetime import datetime
           from pathlib import Path
 
           out = Path("build/demo_snapshot")
@@ -174,6 +214,22 @@ jobs:
           daily = json.loads((out / "daily.json").read_text(encoding="utf-8"))
           if len(daily.get("picks", [])) != 3:
               sys.exit("daily.json does not hold exactly 3 picks")
+
+          manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+          generated_at = manifest.get("generated_at")
+          if not isinstance(generated_at, str) or not generated_at.endswith("Z"):
+              sys.exit("manifest.json generated_at must be an ISO 8601 UTC timestamp ending in Z")
+          try:
+              datetime.fromisoformat(generated_at.replace("Z", "+00:00"))
+          except ValueError:
+              sys.exit(f"manifest.json generated_at is not parseable ISO 8601: {generated_at}")
+          close_date = manifest.get("close_date")
+          if not isinstance(close_date, str) or re.fullmatch(r"\d{4}-\d{2}-\d{2}", close_date) is None:
+              sys.exit("manifest.json close_date must match YYYY-MM-DD")
+          try:
+              datetime.strptime(close_date, "%Y-%m-%d")
+          except ValueError:
+              sys.exit(f"manifest.json close_date is not a real date: {close_date}")
 
           print(f"Snapshot OK: {scored} tickers scored, picks "
                 f"{[p['ticker'] for p in daily['picks']]}")
