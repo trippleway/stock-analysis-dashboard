@@ -46,6 +46,7 @@ logs/
 Thumbs.db
 .vscode/
 .idea/
+.claude/settings.local.json
 *.swp
 !data/track_record/performance.json
 !.env.example
