@@ -1400,7 +1400,7 @@ def _print_sensitivity(rows: list[dict[str, Any]]) -> None:
     """Print the exit-parameter sensitivity table, and note that a close-only stop can gap through its setting."""
     print("\n=== Exit-parameter sensitivity (Group A, after costs) ===", flush=True)
     for row in rows:
-        print(f"{row['label']}：{row['note']}", flush=True)
+        print(f"{row['label']}: {row['note']}", flush=True)
     print(
         "Setting | Annualized one-way fills | Tailwind Sharpe | Headwind Sharpe | Headwind return | Total return (after costs)",
         flush=True,
@@ -1421,7 +1421,7 @@ def _print_sensitivity(rows: list[dict[str, Any]]) -> None:
     base = verified[0]
     print(
         "The stop uses the close only. The baseline setting is "
-        f"{base['stop_loss_pct'] * 100:.0f}%，"
+        f"{base['stop_loss_pct'] * 100:.0f}%. "
         f"The worst price return among stop exits is {_pct(base['worst_stop'])}, "
         "which did not land on the setting. That is a known optimistic bias of the backtest versus live trading. Do not describe the stop as filling exactly at the setting.",
         flush=True,

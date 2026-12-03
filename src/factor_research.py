@@ -1130,7 +1130,7 @@ def run_factor_research() -> int:
             flush=True,
         )
         for row in mismatches[:12]:
-            detail = f"，{row['detail']}" if row["detail"] else ""
+            detail = f", {row['detail']}" if row["detail"] else ""
             print(
                 f"  {row['factor']}  {row['month']}  {row['ticker']}"
                 f"  full={row['full']}  truncated to that month={row['truncated']}{detail}",

@@ -1239,7 +1239,7 @@ if __name__ == "__main__":
         print(f"1M win rate: {float(agg['win_rate_1m'] or 0):.1%}")
         print(f"1M beat-SPY rate: {float(agg['beat_spy_rate_1m'] or 0):.1%}")
         print(f"1M average alpha: {float(agg['avg_alpha_1m'] or 0):+.2%}")
-        print(f"Sharpe Ratio：{float(agg['sharpe_ratio_1m'] or 0):.2f}")
+        print(f"Sharpe Ratio: {float(agg['sharpe_ratio_1m'] or 0):.2f}")
         cum = perf["cumulative"]
         if isinstance(cum, dict):
             dr = cum["date_range"]
