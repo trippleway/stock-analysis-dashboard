@@ -124,4 +124,17 @@ enforcing them against its own strategy.
   project root, or handle sys.path with relative imports.
 - Start each file with `# -*- coding: utf-8 -*-` and a module-level docstring.
 - Document the run command as `python src/xxx.py` (not python3).
-- Do not commit. Leave review and commits to the user.
+- Never commit or push without my explicit approval in this session.
+  Show `git diff --stat` and the key hunks first.
+
+## Hard rules
+- Never rename either repository (stock-analysis-dashboard,
+  stock-dashboard-demo). Never change the Streamlit app, its URL or its
+  entry file. The public dashboard link must never change.
+- Never commit secrets. .env and .streamlit/secrets.toml stay gitignored.
+- Everything committed is in English: code, comments, UI text, commit
+  messages.
+- Backtest results in README.md must not change unless I ask.
+- The demo repo lives at ~/Projects/stock-dashboard-demo.
+- Run python scripts/check_cjk.py in both repos before every commit; it must
+  exit 0.
